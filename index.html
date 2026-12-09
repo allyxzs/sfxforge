@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SfxForge — Sintetizador de efeitos sonoros para jogos</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #14101f; --panel: #1e1830; --panel2: #262040; --line: #3a3158;
+    --text: #f2eefc; --muted: #a99ec7; --accent: #ff5c8a; --accent2: #00f0ff;
+    --green: #3ddc84; --radius: 14px;
+  }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  #mascot { width: 56px; height: 56px; image-rendering: pixelated; border: 2px solid var(--line); border-radius: 12px; background: #2b2144; }
+  h1 { font-size: 34px; letter-spacing: .5px; }
+  h1 b { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 14px; margin: 2px 0 14px 70px; }
+  .topbar { display: flex; gap: 10px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 9px 14px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .volbox { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  input[type=range] { accent-color: var(--accent); }
+  h2 { font-size: 17px; margin: 20px 0 10px; display: flex; align-items: center; gap: 8px; }
+  h2 .tag { font-size: 11px; background: var(--panel2); border: 1px solid var(--line); padding: 2px 8px; border-radius: 20px; color: var(--muted); font-weight: 400; }
+  /* grade de efeitos */
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } .sub { margin-left: 0; } }
+  .card { background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius); padding: 12px; cursor: pointer; position: relative; transition: transform .08s, border-color .12s; }
+  .card:hover { transform: translateY(-2px); }
+  .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,92,138,.35); }
+  .card.playing { border-color: var(--accent2); box-shadow: 0 0 14px rgba(0,240,255,.35); }
+  .card .ico { font-size: 26px; line-height: 1; }
+  .card h3 { font-size: 16px; margin: 6px 0 2px; }
+  .card p { font-size: 12px; color: var(--muted); min-height: 30px; }
+  .card .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .key { background: #0d0a18; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700; font-family: monospace; }
+  .playbtn { margin-left: auto; background: var(--accent); color: #fff; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 15px; cursor: pointer; flex: none; }
+  .playbtn:hover { filter: brightness(1.15); }
+  .meter { height: 5px; background: #0d0a18; border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0%; background: var(--accent2); border-radius: 4px; transition: width .1s; }
+  /* editor */
+  .editor { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
+  @media (max-width: 900px) { .editor { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .panel h3 { font-size: 16px; margin-bottom: 4px; }
+  .panel .desc { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+  @media (max-width: 640px) { .sliders { grid-template-columns: 1fr; } }
+  .ctl label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .ctl label b { color: var(--text); font-weight: 600; }
+  .ctl input[type=range] { width: 100%; }
+  .ctl select { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px; font-size: 14px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  #scope { width: 100%; height: 90px; background: #0d0a18; border: 1px solid var(--line); border-radius: 10px; }
+  .scopelabel { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .scopelabel b { color: var(--accent2); }
+  /* presets e biblioteca */
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .preset { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 8px 14px; color: var(--text); cursor: pointer; font-size: 13px; font-weight: 600; }
+  .preset:hover { border-color: var(--accent2); color: var(--accent2); }
+  .librow { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .librow input[type=text] { flex: 1; min-width: 180px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 9px 12px; font-size: 14px; }
+  .saved { display: flex; flex-direction: column; gap: 6px; }
+  .saved .item { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  .saved .item .nm { font-weight: 600; }
+  .saved .item .ef { color: var(--muted); font-size: 12px; }
+  .saved .item button { margin-left: auto; }
+  .saved .item .del { margin-left: 0; background: transparent; border: none; color: #ff7b7b; cursor: pointer; font-size: 15px; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .exportgrid { display: flex; gap: 8px; flex-wrap: wrap; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  kbd { background: #0d0a18; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font-family: monospace; font-size: 12px; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; text-align: center; line-height: 1.7; }
+  footer a { color: var(--accent2); text-decoration: none; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: var(--green); color: #06210f; font-weight: 700; padding: 11px 20px; border-radius: 30px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: 90vw; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #fileInput { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <canvas id="mascot" width="16" height="16" title="Lia"></canvas>
+    <div>
+      <h1>Sfx<b>Forge</b></h1>
+    </div>
+    <div class="topbar">
+      <div class="volbox">🔊 Volume <input type="range" id="masterVol" min="0" max="100" value="80" style="width:110px"> <b id="masterVolVal">80%</b></div>
+      <button class="btn primary" id="btnPlayAll">▶ Tocar todos</button>
+    </div>
+  </header>
+  <p class="sub">Sintetize efeitos sonoros para jogos — pulo, moeda, explosão, vitória e mais — tudo com WebAudio, sem nenhum arquivo de áudio. Clique num efeito, ajuste e exporte em WAV.</p>
+
+  <h2>🎮 Efeitos <span class="tag">clique para tocar · teclas Q W E R T Y U I O P</span></h2>
+  <div class="grid" id="grid"></div>
+
+  <h2>🎛️ Editor do efeito selecionado</h2>
+  <div class="editor">
+    <div class="panel">
+      <h3 id="edName">Moeda</h3>
+      <p class="desc" id="edDesc"></p>
+      <div class="sliders">
+        <div class="ctl"><label>Tom <b id="vPitch">1.00×</b></label><input type="range" id="sPitch" min="0.5" max="2" step="0.01" value="1"></div>
+        <div class="ctl"><label>Duração <b id="vDur">1.00×</b></label><input type="range" id="sDur" min="0.25" max="2.5" step="0.05" value="1"></div>
+        <div class="ctl"><label>Volume <b id="vVol">80%</b></label><input type="range" id="sVol" min="0" max="100" step="1" value="80"></div>
+        <div class="ctl"><label>Tipo de onda <b id="vWave">senoidal</b></label>
+          <select id="sWave">
+            <option value="sine">Senoidal</option>
+            <option value="square">Quadrada (8-bit)</option>
+            <option value="sawtooth">Dente de serra</option>
+            <option value="triangle">Triangular</option>
+          </select>
+        </div>
+        <div class="ctl"><label><span id="extraLabel">Brilho</span> <b id="vExtra">50%</b></label><input type="range" id="sExtra" min="0" max="100" step="1" value="50"></div>
+        <div class="ctl"><label>&nbsp;</label>
+          <div style="display:flex;gap:8px">
+            <button class="btn primary" id="btnPlaySel" style="flex:1">▶ Tocar</button>
+            <button class="btn" id="btnRandom">🎲 Aleatório</button>
+            <button class="btn ghost" id="btnReset">↺ Padrão</button>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btnWav">⬇ Exportar WAV</button>
+        <button class="btn" id="btnJson">⬇ Exportar JSON</button>
+        <button class="btn" id="btnWavAll">⬇ Baixar todos os WAVs</button>
+        <button class="btn" id="btnJsonAll">⬇ Baixar JSON de todos</button>
+        <button class="btn" id="btnImport">⬆ Importar JSON</button>
+        <input type="file" id="fileInput" accept=".json,application/json">
+      </div>
+      <p class="hint">O WAV é renderizado do efeito selecionado com os parâmetros atuais (44,1 kHz, estéreo). O JSON guarda a definição do efeito para importar de volta. O primeiro som só sai depois de um clique, por política de autoplay do navegador.</p>
+    </div>
+    <div class="panel">
+      <div class="scopelabel"><span>Osciloscópio — último efeito tocado</span><b id="scopeName">—</b></div>
+      <canvas id="scope" width="300" height="90"></canvas>
+      <p class="hint" id="scopeHint">Toque um efeito para ver a onda dele aqui.</p>
+      <h3 style="margin-top:16px">⌨️ Atalhos</h3>
+      <p class="hint" id="keysHint"></p>
+    </div>
+  </div>
+
+  <h2>✨ Presets retrô <span class="tag">um clique aplica o som pronto</span></h2>
+  <div class="presets" id="presets"></div>
+
+  <h2>📚 Minha biblioteca <span class="tag">salva neste navegador</span></h2>
+  <div class="panel">
+    <div class="librow">
+      <input type="text" id="saveName" placeholder="Nome do efeito personalizado (ex.: Pulo espacial)" maxlength="60">
+      <button class="btn primary" id="btnSave">💾 Salvar efeito atual</button>
+    </div>
+    <div class="saved" id="savedList"></div>
+  </div>
+
+  <footer>
+    Feito com ♥ e WebAudio — seus sons nunca saem do seu navegador.<br>
+    Parte da família Forge, junto com <a href="https://allyxzs.github.io/beatforge/">BeatForge</a> (beat maker), <a href="https://allyxzs.github.io/pixelforge/">PixelForge</a> (pixel art), <a href="https://allyxzs.github.io/paletteforge/">PaletteForge</a> (paletas) e <a href="https://allyxzs.github.io/tileforge/">TileForge</a> (mapas em tiles).
+  </footer>
+</div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ============================== Lia (mesma arte do PixelForge) ============================== */
+const LIA_COLORS = { H:"#99293f", S:"#eaa886", E:"#2f6fd0", B:"#23232b", W:"#f5f5f5" };
+const LIA_MAP = [
+  "....HHHHHHHH....","...HHHHHHHHHH...","..HHHHHHHHHHHH..","..HHSSSSSSSSHH..",
+  "..HSSSSSSSSSSH..","..HSSESSSSESSH..","..HSSSSSSSSSSH..","...SSSSSSSSSS...",
+  "...SSSSSSSSSS...","....HHHHHHHH....","...HHHHHHHHHH...","..HHHHBBBBHHHH..",
+  "..HHHBBBBBBHHH..","..HHBBBBBBBBHH..","...BBBBBBBBBB...","...WW......WW..."
+];
+function drawMascot(){
+  const m = document.getElementById("mascot"), x = m.getContext("2d");
+  x.imageSmoothingEnabled = false;
+  LIA_MAP.forEach((row,y)=>{ for(let px=0; px<16; px++){ const c=LIA_COLORS[row[px]]; if(c){ x.fillStyle=c; x.fillRect(px,y,1,1); } } });
+}
+
+/* ============================== efeitos ============================== */
+const EFFECTS = [
+  { id:"pulo",     name:"Pulo",     key:"Q", icon:"⬆️", color:"#7ee081", desc:"Salto com subida de tom — ideal para pular plataformas.", extraLabel:"Deslize", def:{pitch:1, dur:1, vol:.8, wave:"sine", extra:.6} },
+  { id:"moeda",    name:"Moeda",    key:"W", icon:"🪙", color:"#ffd23f", desc:"Dois bipes agudos, o clássico som de coletar moeda.", extraLabel:"Brilho", def:{pitch:1, dur:1, vol:.8, wave:"sine", extra:.5} },
+  { id:"dano",     name:"Dano",     key:"E", icon:"💥", color:"#ff5c5c", desc:"Golpe seco com ruído — quando o personagem leva dano.", extraLabel:"Impacto", def:{pitch:1, dur:1, vol:.85, wave:"square", extra:.6} },
+  { id:"explosao", name:"Explosão", key:"R", icon:"💣", color:"#ff9f1c", desc:"Estrondo de ruído filtrado com grave — explosão de verdade.", extraLabel:"Tamanho", def:{pitch:1, dur:1, vol:.9, wave:"sawtooth", extra:.7} },
+  { id:"powerup",  name:"Power-up", key:"T", icon:"⭐", color:"#00f0ff", desc:"Arpejo subindo rápido — pegou um item especial.", extraLabel:"Velocidade", def:{pitch:1, dur:1, vol:.8, wave:"triangle", extra:.5} },
+  { id:"laser",    name:"Laser",    key:"Y", icon:"🔫", color:"#c77dff", desc:"Zumbido que cai de tom rapidinho — tiro de laser.", extraLabel:"Queda", def:{pitch:1, dur:1, vol:.75, wave:"sawtooth", extra:.8} },
+  { id:"cura",     name:"Cura",     key:"U", icon:"💚", color:"#7dffb2", desc:"Arpejo suave com brilho — recuperando vida.", extraLabel:"Brilho", def:{pitch:1, dur:1, vol:.75, wave:"sine", extra:.5} },
+  { id:"clique",   name:"Clique",   key:"I", icon:"🖱️", color:"#9fb3ff", desc:"Blip curto de interface — botão, menu, seleção.", extraLabel:"Agudo", def:{pitch:1, dur:1, vol:.7, wave:"square", extra:.5} },
+  { id:"vitoria",  name:"Vitória",  key:"O", icon:"🏆", color:"#ffd23f", desc:"Fanfarra de 5 notas — passou de fase!", extraLabel:"Andamento", def:{pitch:1, dur:1, vol:.85, wave:"square", extra:.5} },
+  { id:"gameover", name:"Game Over",key:"P", icon:"💀", color:"#8d99ae", desc:"Melodia descendo, triste — fim de jogo.", extraLabel:"Andamento", def:{pitch:1, dur:1, vol:.8, wave:"triangle", extra:.5} },
+];
+const BY_ID = {}; EFFECTS.forEach(e => BY_ID[e.id] = e);
+const PRESETS = [
+  { name:"🪙 Moeda 8-bit",       effect:"moeda",    params:{pitch:1.2, dur:.9, vol:.8, wave:"square", extra:.7} },
+  { name:"⬆️ Pulo retrô",       effect:"pulo",     params:{pitch:1.1, dur:.9, vol:.8, wave:"square", extra:.85} },
+  { name:"🔫 Laser espacial",   effect:"laser",    params:{pitch:1.3, dur:1.1, vol:.75, wave:"sawtooth", extra:.95} },
+  { name:"💣 Explosão clássica",effect:"explosao", params:{pitch:.9, dur:1.3, vol:.9, wave:"sawtooth", extra:.9} },
+  { name:"🏆 Fanfarra de vitória",effect:"vitoria",params:{pitch:1, dur:1, vol:.85, wave:"square", extra:.6} },
+  { name:"💀 Derrota melancólica",effect:"gameover",params:{pitch:.8, dur:1.3, vol:.8, wave:"triangle", extra:.35} },
+];
+
+/* ============================== áudio ============================== */
+let actx = null, master = null, analyser = null, noiseBuf = null, masterVol = .8;
+function ensureAudio(){
+  if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  actx = new AC();
+  const comp = actx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 5;
+  master = actx.createGain(); master.gain.value = masterVol;
+  analyser = actx.createAnalyser(); analyser.fftSize = 2048;
+  master.connect(comp); comp.connect(analyser); analyser.connect(actx.destination);
+  noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function tone(ctx, dest, t, o){
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = o.type || "sine";
+  osc.frequency.setValueAtTime(Math.max(20, o.f0), t);
+  if (o.f1 && o.f1 !== o.f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t + (o.slideT || o.dur));
+  const a = o.attack || 0.005;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(o.vol, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+  osc.connect(g); g.connect(dest);
+  osc.start(t); osc.stop(t + o.dur + 0.05);
+}
+function noiseHit(ctx, dest, t, o){
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = ctx.createBiquadFilter(); f.type = o.ftype || "lowpass";
+  f.frequency.setValueAtTime(Math.max(40, o.f0 || 3000), t);
+  if (o.f1) f.frequency.exponentialRampToValueAtTime(Math.max(40, o.f1), t + (o.slideT || o.dur));
+  if (o.q) f.Q.value = o.q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(o.vol, t + (o.attack || 0.008));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+  src.connect(f); f.connect(g); g.connect(dest);
+  src.start(t); src.stop(t + o.dur + 0.05);
+}
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+/* cada synth recebe (ctx, dest, t, p) — p: {pitch, dur, vol, wave, extra} */
+const SYNTH = {
+  pulo(ctx, dest, t, p){
+    const d = .28 * p.dur, f0 = 260 * p.pitch, f1 = (400 + 800 * p.extra) * p.pitch;
+    tone(ctx, dest, t, { type: p.wave, f0, f1, dur: d, vol: .9 * p.vol, slideT: d });
+  },
+  moeda(ctx, dest, t, p){
+    const d = .09 * p.dur, d2 = .38 * p.dur, bright = .5 + p.extra;
+    tone(ctx, dest, t, { type: p.wave, f0: 988 * p.pitch, dur: d, vol: .8 * p.vol });
+    tone(ctx, dest, t + d, { type: p.wave, f0: 1319 * p.pitch, dur: d2, vol: .8 * p.vol });
+    if (bright > .8) tone(ctx, dest, t + d, { type: "sine", f0: 2638 * p.pitch, dur: d2 * .7, vol: .25 * p.vol });
+  },
+  dano(ctx, dest, t, p){
+    const d = .18 * p.dur;
+    tone(ctx, dest, t, { type: p.wave, f0: 170 * p.pitch, f1: 55, dur: d, vol: .9 * p.vol, slideT: d });
+    noiseHit(ctx, dest, t, { f0: 900 + 1200 * p.extra, f1: 200, dur: d, vol: .5 * p.vol });
+  },
+  explosao(ctx, dest, t, p){
+    const d = .75 * p.dur, cut = 1200 + 3200 * p.extra;
+    noiseHit(ctx, dest, t, { f0: cut * p.pitch, f1: 90, dur: d, vol: .95 * p.vol, attack: .01 });
+    tone(ctx, dest, t, { type: "sine", f0: 130 * p.pitch, f1: 38, dur: d * .9, vol: .9 * p.vol, slideT: d * .9 });
+  },
+  powerup(ctx, dest, t, p){
+    const notes = [72, 76, 79, 84], step = .085 * (1.15 - .7 * p.extra) * p.dur;
+    notes.forEach((n, i) => tone(ctx, dest, t + i * step, { type: p.wave, f0: NOTE(n) * p.pitch, dur: .16 * p.dur, vol: .75 * p.vol }));
+  },
+  laser(ctx, dest, t, p){
+    const d = .32 * p.dur, f0 = 1500 * p.pitch, f1 = 90 + (1 - p.extra) * 300;
+    tone(ctx, dest, t, { type: p.wave, f0, f1, dur: d, vol: .8 * p.vol, slideT: d });
+    noiseHit(ctx, dest, t, { ftype: "bandpass", f0: 2400, f1: 400, q: 2, dur: d * .6, vol: .18 * p.vol });
+  },
+  cura(ctx, dest, t, p){
+    const notes = [72, 76, 79], step = .14 * p.dur;
+    notes.forEach((n, i) => {
+      tone(ctx, dest, t + i * step, { type: "sine", f0: NOTE(n) * p.pitch, dur: .5 * p.dur, vol: .6 * p.vol, attack: .03 });
+      if (p.extra > .3) tone(ctx, dest, t + i * step, { type: "sine", f0: NOTE(n) * 2 * p.pitch, dur: .35 * p.dur, vol: .18 * p.vol * p.extra, attack: .03 });
+    });
+  },
+  clique(ctx, dest, t, p){
+    const d = .055 * p.dur, f = (700 + 900 * p.extra) * p.pitch;
+    tone(ctx, dest, t, { type: p.wave, f0: f, dur: d, vol: .8 * p.vol, attack: .002 });
+  },
+  vitoria(ctx, dest, t, p){
+    const notes = [72, 76, 79, 84, 88], step = .15 * (1.2 - .6 * p.extra) * p.dur;
+    notes.forEach((n, i) => {
+      tone(ctx, dest, t + i * step, { type: p.wave, f0: NOTE(n) * p.pitch, dur: .22 * p.dur, vol: .7 * p.vol });
+      tone(ctx, dest, t + i * step, { type: "sine", f0: NOTE(n) * p.pitch, dur: .22 * p.dur, vol: .3 * p.vol });
+    });
+  },
+  gameover(ctx, dest, t, p){
+    const notes = [69, 65, 62, 57], step = .26 * (1.25 - .6 * p.extra) * p.dur;
+    notes.forEach((n, i) => tone(ctx, dest, t + i * step, { type: p.wave, f0: NOTE(n) * p.pitch, dur: .3 * p.dur, vol: .7 * p.vol, attack: .01 }));
+  },
+};
+function effectDuration(id, p){
+  const base = { pulo:.35, moeda:.55, dano:.25, explosao:.85, powerup:.6, laser:.4, cura:.9, clique:.12, vitoria:1.1, gameover:1.2 };
+  return (base[id] || .5) * p.dur + .15;
+}
+
+/* ============================== estado ============================== */
+const LS_CURRENT = "sfxforge_current_v1", LS_SAVED = "sfxforge_saved_v1";
+let state = { selected: "moeda", masterVol: .8, effects: {} };
+EFFECTS.forEach(e => state.effects[e.id] = { ...e.def });
+function curParams(){ return state.effects[state.selected]; }
+function saveCurrent(){ try { localStorage.setItem(LS_CURRENT, JSON.stringify(state)); } catch(e){} }
+function loadCurrent(){
+  try {
+    const raw = localStorage.getItem(LS_CURRENT); if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.masterVol != null) state.masterVol = d.masterVol;
+    if (d.selected && BY_ID[d.selected]) state.selected = d.selected;
+    if (d.effects) EFFECTS.forEach(e => { if (d.effects[e.id]) state.effects[e.id] = { ...e.def, ...d.effects[e.id] }; });
+  } catch(e){}
+}
+function getSaved(){ try { return JSON.parse(localStorage.getItem(LS_SAVED) || "{}"); } catch(e){ return {}; } }
+
+/* ============================== tocar ============================== */
+let lastPlayed = null, scopeTimer = null;
+function playEffect(id, params){
+  ensureAudio();
+  const p = params || state.effects[id];
+  const t = actx.currentTime + 0.02;
+  SYNTH[id](actx, master, t, p);
+  lastPlayed = id;
+  const card = document.querySelector(`.card[data-id="${id}"]`);
+  if (card) { card.classList.add("playing"); setTimeout(() => card.classList.remove("playing"), Math.max(120, effectDuration(id, p) * 1000)); }
+  document.getElementById("scopeName").textContent = BY_ID[id].name;
+  document.getElementById("scopeHint").textContent = "Tocando agora: " + BY_ID[id].name + " — ouça a mudança ao mexer nos controles.";
+  startScope();
+}
+function playAll(){
+  ensureAudio();
+  let delay = 0;
+  EFFECTS.forEach(e => {
+    const p = state.effects[e.id];
+    setTimeout(() => playEffect(e.id), delay * 1000);
+    delay += effectDuration(e.id, p) * .85 + .12;
+  });
+  toast("Tocando os 10 efeitos em sequência");
+}
+function startScope(){
+  if (!analyser || scopeTimer) return;
+  const cv = document.getElementById("scope"), x = cv.getContext("2d");
+  const data = new Uint8Array(analyser.fftSize);
+  const draw = () => {
+    analyser.getByteTimeDomainData(data);
+    x.fillStyle = "#0d0a18"; x.fillRect(0, 0, cv.width, cv.height);
+    x.strokeStyle = "#00f0ff"; x.lineWidth = 2; x.beginPath();
+    const slice = cv.width / data.length;
+    for (let i = 0; i < data.length; i++){
+      const y = (data[i] / 255) * cv.height;
+      i === 0 ? x.moveTo(0, y) : x.lineTo(i * slice, y);
+    }
+    x.stroke();
+    scopeTimer = requestAnimationFrame(draw);
+    setTimeout(() => { cancelAnimationFrame(scopeTimer); scopeTimer = null; x.fillStyle = "#0d0a18"; }, 4000);
+  };
+  draw();
+}
+
+/* ============================== exportar ============================== */
+function downloadBlob(blob, filename){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 600);
+}
+function wavEncode(buffers, sampleRate){
+  const nCh = buffers.length, len = buffers[0].length;
+  const bytes = 44 + len * nCh * 2;
+  const ab = new ArrayBuffer(bytes), v = new DataView(ab);
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); v.setUint32(4, bytes - 8, true); ws(8, "WAVE"); ws(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nCh, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * nCh * 2, true);
+  v.setUint16(32, nCh * 2, true); v.setUint16(34, 16, true); ws(36, "data");
+  v.setUint32(40, len * nCh * 2, true);
+  let off = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < nCh; c++){
+    const s = Math.max(-1, Math.min(1, buffers[c][i]));
+    v.setInt16(off, s < 0 ? s * 32768 : s * 32767, true); off += 2;
+  }
+  return new Blob([ab], { type: "audio/wav" });
+}
+async function renderEffect(id, params){
+  ensureAudio();
+  const sr = 44100, p = params || state.effects[id];
+  const dur = effectDuration(id, p) + .25;
+  const off = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
+  const mst = off.createGain(); mst.gain.value = p.vol;
+  mst.connect(off.destination);
+  const nb = off.createBuffer(1, sr * 2, sr);
+  const nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const savedNoise = noiseBuf;
+  noiseBuf = nb; // noiseHit usa o buffer global: aponta p/ o do contexto offline
+  SYNTH[id](off, mst, .05, p);
+  const rendered = await off.startRendering();
+  noiseBuf = savedNoise;
+  return rendered;
+}
+function wavStats(buf, windowStartSec, windowLenSec){
+  const d = buf.getChannelData(0);
+  let peak = 0, nz = 0;
+  for (let i = 0; i < d.length; i++){ const a = Math.abs(d[i]); if (a > peak) peak = a; if (a > 0.001) nz++; }
+  // janela sonora: do início do som (0.05s, o synth começa com lead-in) até o fim da duração base do efeito
+  const s = Math.floor((windowStartSec || 0) * buf.sampleRate);
+  const w = windowLenSec ? Math.min(d.length - s, Math.floor(windowLenSec * buf.sampleRate)) : d.length - s;
+  let wnz = 0;
+  for (let i = s; i < s + w; i++){ if (Math.abs(d[i]) > 0.001) wnz++; }
+  return { length: d.length, sampleRate: buf.sampleRate, peak: +peak.toFixed(3),
+    nonSilentPct: +(100 * nz / d.length).toFixed(1), windowPct: +(100 * wnz / w).toFixed(1) };
+}
+async function exportWav(id){
+  const eff = BY_ID[id || state.selected];
+  const rendered = await renderEffect(eff.id);
+  const blob = wavEncode([rendered.getChannelData(0), rendered.getChannelData(1)], 44100);
+  downloadBlob(blob, "sfxforge-" + eff.id + ".wav");
+  const st = wavStats(rendered);
+  toast("WAV de " + eff.name + " exportado — " + st.nonSilentPct + "% com som, pico " + st.peak);
+  return st;
+}
+async function exportAllWav(){
+  ensureAudio();
+  for (const e of EFFECTS){
+    await exportWav(e.id);
+    await new Promise(r => setTimeout(r, 350));
+  }
+  toast("10 WAVs exportados — um por efeito");
+}
+function effectJson(id){
+  const eff = BY_ID[id || state.selected];
+  return { app: "sfxforge", version: "1.0.0", effect: eff.id, name: eff.name, params: { ...state.effects[eff.id] } };
+}
+function exportJson(id){
+  const d = effectJson(id);
+  downloadBlob(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }), "sfxforge-" + d.effect + ".json");
+  toast("JSON de " + d.name + " exportado");
+  return d;
+}
+function exportAllJson(){
+  const d = { app: "sfxforge", version: "1.0.0", effects: {} };
+  EFFECTS.forEach(e => d.effects[e.id] = { ...state.effects[e.id] });
+  downloadBlob(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }), "sfxforge-todos.json");
+  toast("JSON com os 10 efeitos exportado");
+  return d;
+}
+function applyEffectJson(d){
+  if (!d || d.app !== "sfxforge" || !d.effect || !BY_ID[d.effect] || !d.params) throw new Error("JSON inválido");
+  state.effects[d.effect] = { ...BY_ID[d.effect].def, ...d.params };
+  selectEffect(d.effect);
+  saveCurrent();
+  toast("Efeito " + BY_ID[d.effect].name + " importado");
+}
+
+/* ============================== interface ============================== */
+const $ = id => document.getElementById(id);
+let toastTimer = null;
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+function buildGrid(){
+  const g = $("grid");
+  EFFECTS.forEach(e => {
+    const c = document.createElement("div");
+    c.className = "card"; c.dataset.id = e.id;
+    c.innerHTML = `<div class="ico">${e.icon}</div><h3>${e.name}</h3><p>${e.desc}</p>
+      <div class="row"><span class="key">${e.key}</span><span style="font-size:12px;color:var(--muted)">tom ${(e.def.pitch).toFixed(2)}×</span>
+      <button class="playbtn" title="Tocar ${e.name}">▶</button></div>
+      <div class="meter"><i></i></div>`;
+    c.addEventListener("click", ev => { selectEffect(e.id); if (ev.target.closest(".playbtn")) playEffect(e.id); });
+    c.querySelector(".playbtn").addEventListener("click", ev => { ev.stopPropagation(); selectEffect(e.id); playEffect(e.id); });
+    g.appendChild(c);
+  });
+}
+function buildPresets(){
+  const box = $("presets");
+  PRESETS.forEach(pr => {
+    const b = document.createElement("button");
+    b.className = "preset"; b.textContent = pr.name;
+    b.addEventListener("click", () => {
+      state.effects[pr.effect] = { ...BY_ID[pr.effect].def, ...pr.params };
+      selectEffect(pr.effect); saveCurrent();
+      playEffect(pr.effect);
+      toast("Preset aplicado: " + pr.name);
+    });
+    box.appendChild(b);
+  });
+}
+function syncEditor(){
+  const e = BY_ID[state.selected], p = curParams();
+  document.querySelectorAll(".card").forEach(c => c.classList.toggle("selected", c.dataset.id === state.selected));
+  $("edName").textContent = e.name + " " + e.icon;
+  $("edDesc").textContent = e.desc;
+  $("extraLabel").textContent = e.extraLabel;
+  $("sPitch").value = p.pitch; $("vPitch").textContent = p.pitch.toFixed(2) + "×";
+  $("sDur").value = p.dur; $("vDur").textContent = p.dur.toFixed(2) + "×";
+  $("sVol").value = Math.round(p.vol * 100); $("vVol").textContent = Math.round(p.vol * 100) + "%";
+  $("sWave").value = p.wave; $("vWave").textContent = $("sWave").selectedOptions[0].textContent;
+  $("sExtra").value = Math.round(p.extra * 100); $("vExtra").textContent = Math.round(p.extra * 100) + "%";
+  document.querySelectorAll(".card").forEach(c => {
+    if (c.dataset.id === state.selected) return;
+    const t = c.querySelector(".row span:nth-child(2)");
+    if (t) t.textContent = "tom " + state.effects[c.dataset.id].pitch.toFixed(2) + "×";
+  });
+}
+function selectEffect(id){
+  state.selected = id;
+  syncEditor(); saveCurrent();
+}
+function randomizeSelected(){
+  const e = BY_ID[state.selected];
+  const r = (a, b) => a + Math.random() * (b - a);
+  const waves = ["sine", "square", "sawtooth", "triangle"];
+  state.effects[state.selected] = {
+    pitch: +r(.6, 1.7).toFixed(2), dur: +r(.5, 1.8).toFixed(2),
+    vol: +r(.5, 1).toFixed(2), wave: waves[Math.floor(Math.random() * 4)],
+    extra: +r(0, 1).toFixed(2),
+  };
+  syncEditor(); saveCurrent(); playEffect(state.selected);
+  toast("Parâmetros de " + e.name + " sorteados — ouça como ficou");
+}
+function resetSelected(){
+  state.effects[state.selected] = { ...BY_ID[state.selected].def };
+  syncEditor(); saveCurrent();
+  toast(BY_ID[state.selected].name + " voltou ao padrão");
+}
+function renderSaved(){
+  const box = $("savedList"), saved = getSaved(), names = Object.keys(saved);
+  box.innerHTML = "";
+  if (!names.length){ box.innerHTML = `<p class="empty">Nenhum efeito salvo ainda. Ajuste um efeito e salve com um nome — ele fica guardado neste navegador.</p>`; return; }
+  names.forEach(name => {
+    const s = saved[name], el = document.createElement("div");
+    el.className = "item";
+    el.innerHTML = `<span class="nm">${name.replace(/</g, "&lt;")}</span><span class="ef">${BY_ID[s.effect] ? BY_ID[s.effect].name : s.effect} · tom ${s.params.pitch.toFixed(2)}×</span>`;
+    const load = document.createElement("button"); load.className = "btn ghost"; load.textContent = "Carregar";
+    load.addEventListener("click", () => { state.effects[s.effect] = { ...BY_ID[s.effect].def, ...s.params }; selectEffect(s.effect); playEffect(s.effect); toast("Efeito \"" + name + "\" carregado"); });
+    const del = document.createElement("button"); del.className = "del"; del.textContent = "✕";
+    del.addEventListener("click", () => { const s2 = getSaved(); delete s2[name]; localStorage.setItem(LS_SAVED, JSON.stringify(s2)); renderSaved(); toast("Efeito \"" + name + "\" excluído"); });
+    el.append(load, del); box.appendChild(el);
+  });
+}
+function bindSlider(id, key, fmt){
+  $(id).addEventListener("input", ev => {
+    const v = key === "wave" ? ev.target.value : +ev.target.value;
+    curParams()[key] = key === "vol" || key === "extra" ? v / 100 : v;
+    syncEditor(); saveCurrent();
+  });
+}
+function init(){
+  drawMascot();
+  loadCurrent();
+  buildGrid(); buildPresets(); renderSaved();
+  $("masterVol").value = Math.round(state.masterVol * 100);
+  $("masterVolVal").textContent = Math.round(state.masterVol * 100) + "%";
+  $("keysHint").innerHTML = EFFECTS.map(e => `<kbd>${e.key}</kbd> ${e.name}`).join(" · ") + "<br><br><kbd>Espaço</kbd> tocar os 10 em sequência · clique num card para editar o efeito.";
+  syncEditor();
+
+  $("masterVol").addEventListener("input", ev => {
+    masterVol = +ev.target.value / 100;
+    state.masterVol = masterVol;
+    $("masterVolVal").textContent = ev.target.value + "%";
+    if (master) master.gain.value = masterVol;
+    saveCurrent();
+  });
+  bindSlider("sPitch", "pitch"); bindSlider("sDur", "dur"); bindSlider("sVol", "vol"); bindSlider("sExtra", "extra");
+  $("sWave").addEventListener("change", ev => { curParams().wave = ev.target.value; syncEditor(); saveCurrent(); });
+  $("btnPlaySel").addEventListener("click", () => playEffect(state.selected));
+  $("btnPlayAll").addEventListener("click", playAll);
+  $("btnRandom").addEventListener("click", randomizeSelected);
+  $("btnReset").addEventListener("click", resetSelected);
+  $("btnWav").addEventListener("click", () => exportWav());
+  $("btnWavAll").addEventListener("click", exportAllWav);
+  $("btnJson").addEventListener("click", () => exportJson());
+  $("btnJsonAll").addEventListener("click", exportAllJson);
+  $("btnImport").addEventListener("click", () => $("fileInput").click());
+  $("fileInput").addEventListener("change", ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try { applyEffectJson(JSON.parse(rd.result)); }
+      catch(e){ toast("JSON inválido — não consegui importar"); }
+    };
+    rd.readAsText(f); ev.target.value = "";
+  });
+  $("btnSave").addEventListener("click", () => {
+    const name = $("saveName").value.trim() || (BY_ID[state.selected].name + " " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+    const saved = getSaved();
+    saved[name] = { effect: state.selected, params: { ...curParams() } };
+    try { localStorage.setItem(LS_SAVED, JSON.stringify(saved)); } catch(e){}
+    $("saveName").value = "";
+    renderSaved(); toast("Efeito \"" + name + "\" salvo na biblioteca");
+  });
+  document.addEventListener("keydown", ev => {
+    const tag = (ev.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "select" || tag === "textarea") return;
+    if (ev.code === "Space"){ ev.preventDefault(); playAll(); return; }
+    const k = ev.key.toUpperCase();
+    const e = EFFECTS.find(x => x.key === k);
+    if (e){ selectEffect(e.id); playEffect(e.id); }
+  });
+}
+
+/* ganchos para verificação automatizada (não afetam o uso normal) */
+window.__sfxforge = {
+  EFFECTS, BY_ID, getState: () => JSON.parse(JSON.stringify(state)),
+  get lastPlayed(){ return lastPlayed; },
+  playEffect, playAll, selectEffect, randomizeSelected, resetSelected,
+  async renderWavData(id, params){
+    const rendered = await renderEffect(id, params);
+    const p = params || state.effects[id];
+    const d = rendered.getChannelData(0);
+    const bytes = [];
+    const blob = wavEncode([rendered.getChannelData(0), rendered.getChannelData(1)], 44100);
+    const ab = await blob.arrayBuffer();
+    const u8 = new Uint8Array(ab);
+    for (let i = 0; i < 12; i++) bytes.push(String.fromCharCode(u8[i]));
+    return { ...wavStats(rendered, 0.05, effectDuration(id, p) - 0.15), riff: bytes.slice(0, 4).join("") + bytes.slice(8, 12).join(""), blobBytes: ab.byteLength };
+  },
+  exportJson, applyEffectJson, getSaved,
+};
+init();
+</script>
+</body>
+</html>
